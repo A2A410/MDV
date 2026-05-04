@@ -3,17 +3,22 @@ import subprocess
 import sys
 
 def run_tests():
-    preset_dir = "presets/tests"
-    tooling_dir = "milkdrop_tooling"
-    lib_path = "build/src/libprojectM/libprojectM-4.so"
-    audio_path = "test_audio.raw"
-    results_dir = "test_results"
+    # Use paths relative to this script's location
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    preset_dir = os.path.abspath(os.path.join(script_dir, "..", "presets", "tests"))
+    lib_path = os.path.abspath(os.path.join(script_dir, "..", "build", "src/libprojectM/libprojectM-4.so"))
+    audio_path = os.path.join(script_dir, "test_audio.raw")
+    results_dir = os.path.join(script_dir, "test_results")
 
     os.makedirs(results_dir, exist_ok=True)
 
     if not os.path.exists(audio_path):
         print("Generating test audio...")
-        subprocess.run(["python3", f"{tooling_dir}/audio_sim.py", "--duration", "1.0", "--output", audio_path])
+        subprocess.run(["python3", os.path.join(script_dir, "audio_sim.py"), "--duration", "1.0", "--output", audio_path])
+
+    if not os.path.exists(preset_dir):
+        print(f"Error: Preset directory not found at {preset_dir}")
+        return
 
     presets = [f for f in os.listdir(preset_dir) if f.endswith(".milk")]
     presets.sort()
@@ -27,14 +32,14 @@ def run_tests():
         print(f"\nTesting {preset}...")
 
         # Validate
-        val_proc = subprocess.run(["python3", f"{tooling_dir}/validator.py", preset_path], capture_output=True, text=True)
+        val_proc = subprocess.run(["python3", os.path.join(script_dir, "validator.py"), preset_path], capture_output=True, text=True)
         valid = "SUCCESS" in val_proc.stdout
 
         # Rasterize
         output_image = os.path.join(results_dir, preset.replace(".milk", ".png"))
         rast_cmd = [
             "xvfb-run", "-s", "-screen 0 800x600x24",
-            "python3", f"{tooling_dir}/rasterizer.py",
+            "python3", os.path.join(script_dir, "rasterizer.py"),
             lib_path, preset_path, audio_path, output_image
         ]
         rast_proc = subprocess.run(rast_cmd, capture_output=True, text=True)
@@ -48,8 +53,6 @@ def run_tests():
 
         print(f"  Validator: {'OK' if valid else 'FAILED'}")
         print(f"  Rasterizer: {'OK' if rast_success else 'FAILED'}")
-        if not rast_success:
-            print(f"  Error: {rast_proc.stderr}")
 
     print("\n--- Test Summary ---")
     print(f"{'Preset':<40} | {'Valid':<6} | {'Raster':<6}")
