@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lua Resolver Prototype</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        h1 { color: #569cd6; border-bottom: 1px solid #333; padding-bottom: 10px; }
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .panel {
+            background-color: #252526;
+            border: 1px solid #454545;
+            border-radius: 4px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .panel h2 {
+            margin-top: 0;
+            font-size: 1.2em;
+            color: #ce9178;
+        }
+        textarea {
+            width: 100%;
+            height: 150px;
+            background-color: #1e1e1e;
+            color: #dcdccc;
+            border: 1px solid #3c3c3c;
+            font-family: 'Courier New', Courier, monospace;
+            padding: 10px;
+            box-sizing: border-box;
+            resize: vertical;
+        }
+        .output {
+            background-color: #1e1e1e;
+            border: 1px solid #3c3c3c;
+            padding: 10px;
+            height: 150px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.9em;
+        }
+        button {
+            background-color: #0e639c;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            border-radius: 2px;
+            font-weight: bold;
+        }
+        button:hover { background-color: #1177bb; }
+        .stage-box {
+            border-left: 4px solid #569cd6;
+            padding-left: 10px;
+            margin-bottom: 10px;
+        }
+        .stage-name { font-weight: bold; color: #4ec9b0; margin-bottom: 5px; }
+        .tag {
+            display: inline-block;
+            padding: 2px 6px;
+            background: #333;
+            border-radius: 3px;
+            font-size: 0.8em;
+            margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Lua Resolver & IR Optimization Prototype</h1>
+
+    <div class="container">
+        <!-- Input Area -->
+        <div class="panel">
+            <h2>1. Input (Lua-style)</h2>
+            <textarea id="luaInput">-- Simple calculation and loop
+x = 10 + 5 * 2
+z = (4 + 4) / 2
+
+for i = 1, 10 do
+    y = y + i
+    result = x * 2
+end</textarea>
+            <button onclick="resolve()">Run Resolver</button>
+        </div>
+
+        <!-- Resolution Stage -->
+        <div class="panel">
+            <h2>2. Resolved Equations (AST)</h2>
+            <div id="resolutionOutput" class="output">Click "Run Resolver" to start...</div>
+        </div>
+
+        <!-- Compression/Optimization Stage -->
+        <div class="panel">
+            <h2>3. Compressed Calculations</h2>
+            <div id="compressionOutput" class="output"></div>
+        </div>
+
+        <!-- Arrangement/Segregation Stage -->
+        <div class="panel">
+            <h2>4. Arranged & Segregated IR</h2>
+            <div id="arrangementOutput" class="output"></div>
+        </div>
+
+        <!-- Remake Stage -->
+        <div class="panel">
+            <h2>5. Remade (Optimized Code)</h2>
+            <div id="remakeOutput" class="output"></div>
+        </div>
+    </div>
+
+    <script>
+        function resolve() {
+            const input = document.getElementById('luaInput').value;
+
+            // --- STAGE 2: RESOLUTION (Parsing) ---
+            const lines = input.split('\n').filter(l => l.trim() && !l.trim().startsWith('--'));
+            const ast = [];
+
+            lines.forEach(line => {
+                if (line.includes('for')) {
+                    ast.push({ type: 'loop', raw: line });
+                } else if (line.includes('=')) {
+                    const [left, right] = line.split('=').map(s => s.trim());
+                    ast.push({ type: 'assignment', left, right });
+                } else {
+                    ast.push({ type: 'other', raw: line });
+                }
+            });
+
+            document.getElementById('resolutionOutput').innerHTML = ast.map(node =>
+                `<div class="stage-box"><div class="stage-name">${node.type.toUpperCase()}</div>${JSON.stringify(node)}</div>`
+            ).join('');
+
+            // --- STAGE 3: COMPRESSION (Constant Folding) ---
+            const compressed = ast.map(node => {
+                if (node.type === 'assignment') {
+                    try {
+                        // Simple constant folding simulation
+                        // We replace common math operators with JS eval for prototype purposes
+                        let simplified = node.right;
+                        if (/^[\d\s\+\-\*\/\(\)]+$/.test(node.right)) {
+                            simplified = eval(node.right);
+                        }
+                        return { ...node, right: simplified, optimized: simplified !== node.right };
+                    } catch (e) { return node; }
+                }
+                return node;
+            });
+
+            document.getElementById('compressionOutput').innerHTML = compressed.map(node =>
+                `<div class="stage-box"><div class="stage-name">${node.optimized ? 'OPTIMIZED' : 'KEPT'}</div>${node.left || node.raw} = ${node.right || ''}</div>`
+            ).join('');
+
+            // --- STAGE 4: SEGREGATION (Grouping by Analysis) ---
+            const segregated = {
+                constants: compressed.filter(n => n.type === 'assignment' && typeof n.right === 'number'),
+                dynamics: compressed.filter(n => n.type === 'assignment' && typeof n.right !== 'number'),
+                loops: compressed.filter(n => n.type === 'loop' || n.raw?.includes('end'))
+            };
+
+            document.getElementById('arrangementOutput').innerHTML =
+                `<div class="stage-name">CONSTANTS</div>` + segregated.constants.map(c => `<span class="tag">${c.left}</span>`).join('') +
+                `<div class="stage-name" style="margin-top:10px">DYNAMIC FLOW</div>` + segregated.dynamics.map(d => `<span class="tag">${d.left}</span>`).join('') +
+                `<div class="stage-name" style="margin-top:10px">CONTROL STRUCTURES</div>` + segregated.loops.map(l => `<span class="tag">LOOP</span>`).join('');
+
+            // --- STAGE 5: REMAKE (Regeneration) ---
+            let remade = "";
+            compressed.forEach(node => {
+                if (node.type === 'assignment') {
+                    remade += `${node.left} = ${node.right}\n`;
+                } else {
+                    remade += `${node.raw || ''}\n`;
+                }
+            });
+
+            document.getElementById('remakeOutput').textContent = remade;
+        }
+
+        // Initial run
+        resolve();
+    </script>
+</body>
+</html>
